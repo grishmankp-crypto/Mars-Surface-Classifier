@@ -1,4 +1,4 @@
-# MaRS 2026 — Complete Google Colab Execution Guide
+# MaRS — Complete Execution Guide (Colab & Local CLI)
 
 ---
 
@@ -26,7 +26,10 @@ If your filenames don't follow this pattern, use the `rename.py` you already hav
 
 ## Phase 1 — Data Augmentation + Transfer Learning
 
-**File:** `PHASE1_Data_and_TransferLearning.py`
+**Colab Notebook:** `notebooks/Phase1_Training.ipynb`  
+**Local CLI equivalent:** `python -m src.train --data-dir path/to/mars_project`
+
+> **Note:** `EfficientNetB3` includes an internal `Rescaling(1/255)` layer, so images should be kept in `[0, 255]` `float32` range when training/retraining (fixed in `src/train.py` and `notebooks/Phase1_Training.ipynb`).
 
 **Time needed:** ~30–45 minutes on T4 GPU
 
@@ -76,7 +79,8 @@ Test Accuracy: XX.XX%   ← this should be higher than your original model
 
 ## Phase 2 — Explainability + Embeddings + Uncertainty
 
-**File:** `PHASE2_Explainability_and_Embeddings.py`
+**Colab Notebook:** `notebooks/Phase2_Explainability.ipynb`  
+**Local CLI equivalent:** `python -m src.evaluate --test-dir path/to/mars_project/test`
 
 **Time needed:** ~20–30 minutes (MC Dropout takes the longest)
 
@@ -127,7 +131,8 @@ last_conv_layer = 'top_conv'
 
 ## Phase 3 — Few-Shot Learning + Anomaly Detection
 
-**File:** `PHASE3_FewShot_and_AnomalyDetection.py`
+**Colab Notebook:** `notebooks/Phase3_FewShot_Anomaly.ipynb`  
+**Local CLI equivalent:** `python -m src.few_shot --data-dir path/to/mars_project`
 
 **Time needed:** ~10–15 minutes
 
@@ -169,7 +174,8 @@ last_conv_layer = 'top_conv'
 
 ## Phase 4 — Gradio Interactive Demo
 
-**File:** `PHASE4_Gradio_Demo.py`
+**Colab Notebook:** `notebooks/Phase4_Gradio_Demo.ipynb`  
+**Local / Cloud App:** `python app.py` (or `Dockerfile`)
 
 **Time needed:** ~5 minutes to launch
 

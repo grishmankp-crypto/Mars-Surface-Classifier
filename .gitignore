@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Model weights & large local datasets (tracked via HF Hub / Drive)
+models/*.keras
+models/*.h5
+*.keras
+*.h5
+data/
+dataset/
+outputs/*.npy
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

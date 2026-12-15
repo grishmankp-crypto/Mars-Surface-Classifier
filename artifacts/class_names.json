@@ -1,0 +1,11 @@
+{
+  "class_names": [
+    "cracked",
+    "gravel",
+    "sand",
+    "sedimentary"
+  ],
+  "input_scale": "0_1",
+  "image_size": [224, 224],
+  "note": "Legacy 2026-06-08 weights were trained on [0, 1] inputs; src/train.py updates input_scale to '0_255' upon retraining."
+}
