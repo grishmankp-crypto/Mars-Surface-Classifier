@@ -1,11 +1,10 @@
-"""Gradio web application for MaRS — Mars Surface Sediment Classifier."""
+"""Gradio web application for the Mars Surface Classifier."""
 
 from __future__ import annotations
 
 import inspect
 import os
 import warnings
-from pathlib import Path
 
 import gradio as gr
 import matplotlib
@@ -56,22 +55,109 @@ try:
             "dist_min": float(npz["dist_min"][0]),
             "dist_max": float(npz["dist_max"][0]),
         }
-    print(f"MaRS initialized — classes={CLASS_NAMES}, input_scale={INPUT_SCALE}, gradcam={grad_bundle is not None}")
+    print(
+        f"Initialized — classes={CLASS_NAMES}, input_scale={INPUT_SCALE}, gradcam={grad_bundle is not None}"
+    )
 except Exception as exc:
     init_error = str(exc)
     print(f"Initialization failed: {init_error}")
 
 
+CUSTOM_CSS = """
+.gradio-container {
+    max-width: 1120px !important;
+    margin: 0 auto !important;
+    padding: 28px 20px 44px !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+.mars-header {
+    border-bottom: 1px solid #cbd5e1;
+    padding-bottom: 16px;
+    margin-bottom: 20px;
+}
+.mars-header h1 {
+    font-size: 1.85rem !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.02em;
+    margin: 0 0 6px 0 !important;
+    color: #0f172a;
+}
+.mars-header p {
+    font-size: 0.96rem !important;
+    color: #475569;
+    margin: 0 !important;
+    line-height: 1.5;
+}
+.dark .mars-header {
+    border-bottom-color: #334155;
+}
+.dark .mars-header h1 {
+    color: #f8fafc;
+}
+.dark .mars-header p {
+    color: #94a3b8;
+}
+.mars-instructions {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: #334155;
+}
+.dark .mars-instructions {
+    background: #1e293b;
+    border-color: #334155;
+    color: #cbd5e1;
+}
+.mars-result-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #9a3412;
+    border-radius: 8px;
+    padding: 14px 18px;
+}
+.dark .mars-result-card {
+    background: #1e293b;
+    border-color: #334155;
+    border-left-color: #c2410c;
+}
+button.primary {
+    background: #0f172a !important;
+    color: #ffffff !important;
+    border: 1px solid #0f172a !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.01em;
+}
+button.primary:hover {
+    background: #1e293b !important;
+}
+.dark button.primary {
+    background: #9a3412 !important;
+    border-color: #9a3412 !important;
+}
+.dark button.primary:hover {
+    background: #7c2d12 !important;
+}
+footer {
+    display: none !important;
+}
+"""
+
+
 def _empty_plot(message: str):
-    fig, ax = plt.subplots(figsize=(5, 3))
-    ax.text(0.5, 0.5, message, ha="center", va="center", fontsize=11)
+    fig, ax = plt.subplots(figsize=(5.5, 3.2), facecolor="#ffffff")
+    ax.set_facecolor("#ffffff")
+    ax.text(0.5, 0.5, message, ha="center", va="center", fontsize=10.5, color="#64748b")
     ax.axis("off")
+    plt.tight_layout()
     return fig
 
 
 def _error_outputs(message: str):
-    dummy = Image.new("RGB", IMAGE_SIZE, (60, 0, 0))
-    return message, dummy, _empty_plot("Error"), "Error", "Error"
+    dummy = Image.new("RGB", IMAGE_SIZE, (241, 245, 249))
+    return message, dummy, _empty_plot("Unable to process image"), "Error", "Error"
 
 
 def _compute_anomaly(
@@ -87,27 +173,32 @@ def _compute_anomaly(
         min_dist = float(np.linalg.norm(diffs, axis=1).min())
         span = prototypes_bundle["dist_max"] - prototypes_bundle["dist_min"] + 1e-8
         score = float(np.clip((min_dist - prototypes_bundle["dist_min"]) / span, 0.0, 1.0))
-        return score, score > 0.70, "Prototype Euclidean Distance"
+        return score, score > 0.70, "Prototype Distance"
 
     score = float(np.clip(1.0 - (confidence / 100.0) + (entropy / max_entropy) * 0.3, 0.0, 1.0))
-    return score, score > 0.65, "MC Entropy + Confidence"
+    return score, score > 0.65, "Entropy + Confidence"
 
 
 def analyze_mars_image(pil_image: Image.Image | None, mc_passes: int = 25):
     """Run terrain classification, vectorized MC Dropout uncertainty, Grad-CAM, and OOD check."""
     if init_error is not None or model is None:
-        return _error_outputs(f"Model failed to load:\n{init_error}")
+        return _error_outputs(f"**Initialization error:** {init_error}")
 
     if pil_image is None:
-        dummy = Image.new("RGB", IMAGE_SIZE, (30, 30, 30))
-        return "Please upload an image first.", dummy, _empty_plot("Upload an image"), "N/A", "N/A"
+        dummy = Image.new("RGB", IMAGE_SIZE, (241, 245, 249))
+        return (
+            "Upload a surface image and click **Run Classification** to view results.",
+            dummy,
+            _empty_plot("Awaiting input image"),
+            "Awaiting input",
+            "Awaiting input",
+        )
 
     try:
         img_uint8, img_batch = preprocess_pil_image(
             pil_image, image_size=IMAGE_SIZE, input_scale=INPUT_SCALE
         )
 
-        # Vectorized Monte Carlo Dropout forward passes
         mean_preds, std_preds, entropy = mc_dropout_predict(model, img_batch, n_passes=int(mc_passes))
         pred_idx = int(np.argmax(mean_preds))
         pred_class = CLASS_NAMES[pred_idx]
@@ -121,85 +212,155 @@ def analyze_mars_image(pil_image: Image.Image | None, mc_passes: int = 25):
             img_batch, confidence, entropy, max_entropy
         )
 
-        # True connected Grad-CAM heatmap
         heatmap = compute_gradcam_heatmap(img_batch, grad_bundle, pred_idx)
         overlay_pil = Image.fromarray(overlay_heatmap(img_uint8, heatmap, image_size=IMAGE_SIZE))
 
-        # Probability bar chart
         top_n = min(NUM_CLASSES, 6)
         sorted_idx = np.argsort(mean_preds)[::-1][:top_n]
-        top_cls = [CLASS_NAMES[i] for i in sorted_idx]
+        top_cls = [CLASS_NAMES[i].capitalize() for i in sorted_idx]
         top_conf = [float(mean_preds[i]) * 100.0 for i in sorted_idx]
 
-        fig, ax = plt.subplots(figsize=(6, max(3, top_n * 0.6)))
-        bar_cols = ["#e74c3c" if c == pred_class else "#3498db" for c in top_cls]
-        bars = ax.barh(top_cls[::-1], top_conf[::-1], color=bar_cols[::-1])
-        ax.set_xlim(0, 110)
-        ax.set_title("MC Dropout Class Probabilities", fontsize=11)
+        fig, ax = plt.subplots(figsize=(5.5, max(3.0, top_n * 0.65)), facecolor="#ffffff")
+        ax.set_facecolor("#ffffff")
+        bar_cols = ["#9a3412" if c.lower() == pred_class else "#64748b" for c in top_cls]
+        bars = ax.barh(top_cls[::-1], top_conf[::-1], color=bar_cols[::-1], height=0.55)
+        ax.set_xlim(0, 112)
+        ax.set_xlabel("Probability (%)", fontsize=9, color="#475569")
+        ax.tick_params(colors="#334155", labelsize=9.5)
+        ax.xaxis.grid(True, linestyle="--", alpha=0.35, color="#cbd5e1")
+        ax.set_axisbelow(True)
         for bar, val in zip(bars, top_conf[::-1]):
-            ax.text(val + 1, bar.get_y() + bar.get_height() / 2, f"{val:.1f}%", va="center", fontsize=9)
+            ax.text(
+                val + 1.5,
+                bar.get_y() + bar.get_height() / 2,
+                f"{val:.1f}%",
+                va="center",
+                fontsize=9,
+                color="#0f172a",
+            )
         ax.spines[["top", "right"]].set_visible(False)
+        ax.spines["left"].set_color("#cbd5e1")
+        ax.spines["bottom"].set_color("#cbd5e1")
         plt.tight_layout()
 
-        level = "HIGH" if uncertainty_pct > 50 else "MEDIUM" if uncertainty_pct > 25 else "LOW"
+        level = "High" if uncertainty_pct > 50 else "Moderate" if uncertainty_pct > 25 else "Low"
         pred_text = (
-            f"**Predicted Terrain:** {pred_class.upper()}\n\n"
-            f"**MC Mean Confidence:** {confidence:.1f}% (±{epistemic_std:.1f}%)\n\n"
-            f"**Predictive Uncertainty:** {uncertainty_pct:.1f}% ({level})"
+            f"### Predicted Class: {pred_class.capitalize()}\n"
+            f"- **Confidence:** {confidence:.1f}% (±{epistemic_std:.1f}% across {int(mc_passes)} MC passes)\n"
+            f"- **Uncertainty:** {uncertainty_pct:.1f}% ({level})"
         )
         unc_text = (
-            f"MC Passes: {int(mc_passes)} | Shannon Entropy: {entropy:.4f}\n"
-            f"Epistemic Std (top class): ±{epistemic_std:.2f}% | Level: {level}"
+            f"Shannon Entropy: {entropy:.4f} / {max_entropy:.4f}\n"
+            f"Epistemic Std: ±{epistemic_std:.2f}% | Level: {level}"
         )
         anom_text = (
-            f"ANOMALY FLAGGED (score: {anomaly_score:.3f} | {anomaly_method})"
+            f"Out-of-Distribution Flagged (Score: {anomaly_score:.3f} via {anomaly_method})"
             if is_anomaly
-            else f"Within known distribution (score: {anomaly_score:.3f} | {anomaly_method})"
+            else f"Within Known Distribution (Score: {anomaly_score:.3f} via {anomaly_method})"
         )
         return pred_text, overlay_pil, fig, unc_text, anom_text
 
     except Exception as exc:
-        return _error_outputs(f"Runtime error: {exc}")
+        return _error_outputs(f"**Processing error:** {exc}")
     finally:
         plt.close("all")
 
 
 def build_demo() -> tuple[gr.Blocks, gr.themes.Theme]:
-    """Construct the Gradio interface."""
-    theme = gr.themes.Soft(primary_hue="red")
-    blocks_kwargs: dict = {"title": "MaRS — Mars Surface Classifier"}
-    if "theme" not in inspect.signature(gr.Blocks.launch).parameters:
+    """Construct the formal Gradio web interface."""
+    theme = gr.themes.Default(
+        primary_hue="slate",
+        secondary_hue="stone",
+        neutral_hue="slate",
+        font=[gr.themes.GoogleFont("Inter"), "system-ui", "sans-serif"],
+    ).set(
+        body_background_fill="#ffffff",
+        body_background_fill_dark="#0f172a",
+        block_background_fill="#ffffff",
+        block_background_fill_dark="#1e293b",
+        block_border_color="#e2e8f0",
+        block_border_color_dark="#334155",
+        block_label_background_fill="#f1f5f9",
+        block_label_background_fill_dark="#334155",
+        block_label_text_color="#334155",
+        block_label_text_color_dark="#e2e8f0",
+        block_title_text_color="#0f172a",
+        block_title_text_color_dark="#f8fafc",
+    )
+
+    launch_params = inspect.signature(gr.Blocks.launch).parameters
+    blocks_kwargs: dict = {"title": "Mars Surface Classifier"}
+    if "theme" not in launch_params:
         blocks_kwargs["theme"] = theme
+    if "css" not in launch_params:
+        blocks_kwargs["css"] = CUSTOM_CSS
 
     with gr.Blocks(**blocks_kwargs) as demo:
-        gr.Markdown("# MaRS — Mars Surface Sediment Classifier")
-        gr.Markdown(
-            "**IRC 2025 (17th Place International) & ERC 2025 (2nd Place)**  \n"
-            "Upload a Mars rover surface image to run EfficientNetB3 classification, "
-            "Grad-CAM spatial explainability, Monte Carlo Dropout uncertainty, and OOD anomaly checks."
+        gr.HTML(
+            """
+            <div class="mars-header">
+                <h1>Mars Surface Classifier</h1>
+                <p>
+                    Terrain classification for planetary surface imagery with Grad-CAM spatial attention,
+                    Monte Carlo Dropout uncertainty estimation, and out-of-distribution scoring.
+                </p>
+            </div>
+            """
         )
 
-        with gr.Row():
-            with gr.Column(scale=1):
-                input_image = gr.Image(type="pil", label="Upload Mars Surface Image", height=280)
-                mc_slider = gr.Slider(
-                    minimum=5, maximum=50, value=25, step=5, label="MC Dropout Passes"
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=4):
+                input_image = gr.Image(
+                    type="pil",
+                    label="Surface Image Input",
+                    height=280,
                 )
-                analyze_btn = gr.Button("Analyze Surface", variant="primary", size="lg")
-                gr.Markdown(f"**Terrain classes:** {', '.join(CLASS_NAMES)}")
+                mc_slider = gr.Slider(
+                    minimum=5,
+                    maximum=50,
+                    value=25,
+                    step=5,
+                    label="Monte Carlo Dropout Passes",
+                )
+                analyze_btn = gr.Button("Run Classification", variant="primary", size="lg")
 
-            with gr.Column(scale=2):
-                prediction_out = gr.Markdown(label="Prediction")
+                gr.HTML(
+                    f"""
+                    <div class="mars-instructions">
+                        <strong>Instructions</strong>
+                        <ol style="margin: 6px 0 8px 18px; padding: 0;">
+                            <li>Upload a rover or ground-level surface image (JPG or PNG).</li>
+                            <li>Adjust Monte Carlo passes if needed (25 is recommended).</li>
+                            <li>Click <strong>Run Classification</strong> to inspect predictions and attention maps.</li>
+                        </ol>
+                        <strong>Supported classes:</strong> {', '.join(c.capitalize() for c in CLASS_NAMES)}
+                    </div>
+                    """
+                )
+
+            with gr.Column(scale=7):
+                prediction_out = gr.Markdown(
+                    value="Upload a surface image and click **Run Classification** to view results.",
+                    elem_classes=["mars-result-card"],
+                )
                 with gr.Row():
                     gradcam_out = gr.Image(
-                        type="pil", label="Grad-CAM (red = high attention)", height=224
+                        type="pil",
+                        label="Grad-CAM Attention Overlay",
+                        height=240,
                     )
-                    confidence_plot = gr.Plot(label="Class Probabilities")
+                    confidence_plot = gr.Plot(label="Class Probability Distribution")
                 with gr.Row():
                     uncertainty_out = gr.Textbox(
-                        label="MC Dropout Uncertainty (Shannon Entropy)", lines=2
+                        label="Predictive Uncertainty (Shannon Entropy)",
+                        lines=2,
+                        interactive=False,
                     )
-                    anomaly_out = gr.Textbox(label="Anomaly / OOD Detection", lines=2)
+                    anomaly_out = gr.Textbox(
+                        label="Out-of-Distribution Check",
+                        lines=2,
+                        interactive=False,
+                    )
 
         analyze_btn.click(
             fn=analyze_mars_image,
@@ -215,12 +376,14 @@ def build_demo() -> tuple[gr.Blocks, gr.themes.Theme]:
         gr.Markdown(
             """
 ---
-| Component | Method |
+**Methodology Overview**
+
+| Module | Implementation |
 |---|---|
-| Classification | EfficientNetB3 fine-tuned via 3-stage transfer learning |
-| Explainability | Connected Grad-CAM over `top_conv` feature maps |
-| Uncertainty | Vectorized Monte Carlo Dropout + Shannon predictive entropy |
-| Anomaly detection | Prototypical distance (when prototypes loaded) / MC entropy score |
+| **Backbone** | EfficientNetB3 fine-tuned via 3-stage transfer learning |
+| **Explainability** | Connected Grad-CAM computed over the final convolutional layer (`top_conv`) |
+| **Uncertainty** | Vectorized Monte Carlo Dropout forward passes + Shannon entropy |
+| **Out-of-Distribution** | Prototype feature distance (when reference prototypes are loaded) or entropy-confidence score |
 """
         )
     return demo, theme
@@ -233,6 +396,9 @@ if __name__ == "__main__":
         "server_name": os.getenv("GRADIO_SERVER_NAME", "0.0.0.0"),
         "server_port": int(os.getenv("PORT", os.getenv("GRADIO_SERVER_PORT", "7860"))),
     }
-    if "theme" in inspect.signature(gr.Blocks.launch).parameters:
+    launch_params = inspect.signature(gr.Blocks.launch).parameters
+    if "theme" in launch_params:
         launch_kwargs["theme"] = app_theme
+    if "css" in launch_params:
+        launch_kwargs["css"] = CUSTOM_CSS
     demo.launch(**launch_kwargs)

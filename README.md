@@ -1,11 +1,10 @@
-# MaRS — Mars Surface Sediment Classifier
+# Mars Surface Classifier
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Hugging%20Face-orange?style=for-the-badge&logo=huggingface)](https://huggingface.co/spaces/grishmank/Mars-Surface-Classifier)
 [![Python](https://img.shields.io/badge/Python-3.12-blue?style=for-the-badge&logo=python)](#)
 [![TensorFlow](https://img.shields.io/badge/TensorFlow-2.20%2B-FF6F00?style=for-the-badge&logo=tensorflow)](#)
 
-> **IRC 2025 (17th Place International) & ERC 2025 (2nd Place)**  
-> End-to-end Martian terrain classification pipeline with connected **Grad-CAM** explainability, vectorized **Monte Carlo Dropout** uncertainty estimation, **Prototypical Network** few-shot learning, and out-of-distribution (OOD) anomaly detection.
+End-to-end Martian terrain classification pipeline with connected **Grad-CAM** explainability, vectorized **Monte Carlo Dropout** uncertainty estimation, **Prototypical Network** few-shot learning, and out-of-distribution (OOD) anomaly detection.
 
 ---
 
